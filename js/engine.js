@@ -247,9 +247,12 @@ const Engine = (() => {
 
   // ---------- recommendation ----------
 
-  function recommend(inputs, profile, excludeIds) {
+  // Filter + score + sort. includeVisited keeps previously rated (non-disliked)
+  // places in the pool — used by Match Mode, where a proven favorite is a
+  // legitimate deck card even if one partner has been.
+  function rankCandidates(inputs, profile, excludeIds, includeVisited) {
     const exclude = new Set([...(excludeIds || []), ...profile.excluded]);
-    const visited = new Set(profile.history.map((h) => h.id));
+    const visited = new Set(includeVisited ? [] : profile.history.map((h) => h.id));
 
     let pool = RESTAURANTS.filter((r) => !exclude.has(r.id) && !visited.has(r.id));
 
@@ -265,12 +268,16 @@ const Engine = (() => {
     if (candidates.length < 1) candidates = pool;
     if (candidates.length < 1) candidates = RESTAURANTS.filter((r) => !exclude.has(r.id)); // allow repeats over nothing
 
-    const scored = candidates
+    return candidates
       .map((r) => {
         const { score: s, why } = score(r, inputs, profile);
         return { r, s, why };
       })
       .sort((a, b) => b.s - a.s);
+  }
+
+  function recommend(inputs, profile, excludeIds) {
+    const scored = rankCandidates(inputs, profile, excludeIds, false);
 
     // Tiny top-of-list shuffle so back-to-back spins don't feel robotic,
     // while the winner is always drawn from the genuine top tier.
@@ -288,6 +295,29 @@ const Engine = (() => {
       similarity: similarityToLoved(winner.r, profile),
       runners: runners.map((x) => x.r),
     };
+  }
+
+  // Match Mode: build a shared swipe deck. Widens the vibe/occasion scoring
+  // via the host's inputs but ships as explicit ids, so both phones see the
+  // identical deck regardless of their own profiles.
+  function deckFor(inputs, profile, n) {
+    const ranked = rankCandidates(inputs, profile, [], true);
+    // Take the top tier but interleave a couple of wildcards from further
+    // down so the deck doesn't feel like 12 flavors of the same answer.
+    const top = ranked.slice(0, n - 2).map((x) => x.r);
+    const wild = ranked.slice(n - 2, n + 8).map((x) => x.r);
+    while (top.length < n && wild.length) {
+      top.splice(3 + Math.floor(Math.random() * Math.max(1, top.length - 3)), 0,
+        wild.splice(Math.floor(Math.random() * wild.length), 1)[0]);
+    }
+    return top.slice(0, n);
+  }
+
+  // Reasons + loved-place similarity for an already-chosen restaurant
+  // (Match Mode winners aren't picked by recommend(), but still deserve receipts).
+  function explainPick(r, inputs, profile) {
+    const { why } = score(r, inputs, profile);
+    return { why: why.slice(0, 4), similarity: similarityToLoved(r, profile) };
   }
 
   // ---------- labels ----------
@@ -328,6 +358,7 @@ const Engine = (() => {
 
   return {
     loadProfile, saveProfile, resetProfile, recordFeedback, recommend, byId,
+    deckFor, explainPick,
     tokensFor, tokenLabel, cap, dollars,
     DIMENSION_LABELS,
   };

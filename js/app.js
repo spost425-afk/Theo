@@ -8,6 +8,9 @@
   let spinExcludes = [];
   let reelTimer = null;
 
+  const MATCH_KEY = "theo-match-v1";
+  const DECK_SIZE = 12;
+
   const $ = (sel) => document.querySelector(sel);
   const app = $("#app");
 
@@ -77,6 +80,8 @@
         </div>
 
         <button class="cta" id="decide-btn">🎯 Decide for us</button>
+        <button class="cta secondary" id="match-btn">💞 Or swipe on it together</button>
+        ${loadMatch() ? `<button class="linklike resume" id="resume-match">Resume your match in progress →</button>` : ""}
       </section>
 
       <footer class="foot">Knows ${RESTAURANTS.length} of NYC's best — icons, newcomers, and spots nobody's discovered yet.</footer>
@@ -102,6 +107,20 @@
       currentInputs = readInputs();
       spinExcludes = [];
       renderThinking();
+    });
+    $("#match-btn").addEventListener("click", () => {
+      const inputs = readInputs();
+      const deck = Engine.deckFor(inputs, profile, DECK_SIZE).map((r) => r.id);
+      saveMatch({ deck, inputs, role: "host", answers: [] });
+      renderMatchShare();
+    });
+    const resume = $("#resume-match");
+    if (resume) resume.addEventListener("click", () => {
+      const s = loadMatch();
+      if (!s) return renderDecide();
+      if (s.answers.length >= s.deck.length) renderMatchCode();
+      else if (s.role === "host" && s.answers.length === 0) renderMatchShare();
+      else renderSwipe();
     });
     $("#nav-profile").addEventListener("click", renderProfile);
   }
@@ -181,6 +200,7 @@
           <a class="pill" target="_blank" rel="noopener" href="https://www.instagram.com/explore/search/keyword/?q=${encodeURIComponent(pick.name + " NYC")}">📸 Recent reels</a>
           <a class="pill" target="_blank" rel="noopener" href="https://www.tiktok.com/search?q=${encodeURIComponent(pick.name + " NYC")}">🎬 TikTok visits</a>
           <a class="pill" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${encodeURIComponent(pick.name + " " + pick.hood + " " + pick.borough)}">📍 Map</a>
+          <a class="pill" target="_blank" rel="noopener" href="https://resy.com/cities/new-york-ny/search?query=${encodeURIComponent(pick.name)}">🪑 Book on Resy</a>
           <a class="pill" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent("site:beliapp.com OR beli " + pick.name + " " + pick.borough)}">🟠 Find on Beli</a>
         </div>
 
@@ -378,6 +398,293 @@
     });
   }
 
+  // ---------- match mode ----------
+  // Two phones, one deck. The host's link carries the exact card list, so both
+  // partners swipe the same 12 restaurants independently. Each side's likes
+  // compress into a short code; enter your partner's code and the first
+  // mutual right-swipe (decks are ranked, so first = best) is the decision.
+
+  function loadMatch() {
+    try {
+      const s = JSON.parse(localStorage.getItem(MATCH_KEY));
+      return s && Array.isArray(s.deck) && s.deck.length ? s : null;
+    } catch (e) { return null; }
+  }
+  function saveMatch(s) { localStorage.setItem(MATCH_KEY, JSON.stringify(s)); }
+  function clearMatch() { localStorage.removeItem(MATCH_KEY); }
+
+  function b64urlEncode(obj) {
+    return btoa(unescape(encodeURIComponent(JSON.stringify(obj))))
+      .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function b64urlDecode(str) {
+    try {
+      const b = str.replace(/-/g, "+").replace(/_/g, "/");
+      return JSON.parse(decodeURIComponent(escape(atob(b))));
+    } catch (e) { return null; }
+  }
+
+  function matchLink(s) {
+    const payload = b64urlEncode({ v: 1, d: s.deck, i: s.inputs });
+    return location.origin + location.pathname + "#m=" + payload;
+  }
+
+  // Likes bitmask <-> human-friendly code (e.g. "T-2FA·K", checksum included).
+  function likesToCode(answers) {
+    let mask = 0;
+    answers.forEach((liked, i) => { if (liked) mask |= (1 << i); });
+    const raw = mask.toString(36).toUpperCase().padStart(3, "0");
+    const chk = ((mask * 7 + 3) % 36).toString(36).toUpperCase();
+    return "T-" + raw + chk;
+  }
+  function codeToMask(code, deckLen) {
+    const clean = (code || "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/^T/, "");
+    if (clean.length !== 4) return null;
+    const mask = parseInt(clean.slice(0, 3), 36);
+    const chk = ((mask * 7 + 3) % 36).toString(36).toUpperCase();
+    if (isNaN(mask) || chk !== clean[3] || mask >= (1 << deckLen)) return null;
+    return mask;
+  }
+
+  function renderMatchShare() {
+    stopReel();
+    const s = loadMatch();
+    if (!s) return renderDecide();
+    const link = matchLink(s);
+    app.innerHTML = `
+      <div class="panel">
+        <button class="linklike back" id="back-btn">← Back</button>
+        <h1>💞 Match Mode</h1>
+        <p class="muted">Send this link to your partner. You'll each swipe the same ${s.deck.length} spots on your own phones — first restaurant you <em>both</em> like wins. No more "I don't know."</p>
+        <div class="share-row">
+          <input id="share-link" readonly value="${link}">
+          <button class="pill" id="copy-link">Copy</button>
+          ${navigator.share ? `<button class="pill" id="share-link-btn">Share…</button>` : ""}
+        </div>
+        <p class="hint">The deck they see is identical to yours — it travels inside the link.</p>
+        <button class="cta" id="start-swiping">I sent it — start my swiping</button>
+      </div>`;
+    $("#back-btn").addEventListener("click", renderDecide);
+    $("#copy-link").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(link); $("#copy-link").textContent = "Copied ✓"; }
+      catch (e) { $("#share-link").select(); document.execCommand("copy"); $("#copy-link").textContent = "Copied ✓"; }
+    });
+    const sb = $("#share-link-btn");
+    if (sb) sb.addEventListener("click", () => navigator.share({ title: "Theo — swipe on dinner", text: "Swipe on tonight's restaurant with me:", url: link }).catch(() => {}));
+    $("#start-swiping").addEventListener("click", renderSwipe);
+  }
+
+  function renderMatchJoin() {
+    const s = loadMatch();
+    if (!s) return renderDecide();
+    const i = s.inputs || {};
+    const moodBits = [
+      ...(i.cuisines || []).map(Engine.cap),
+      i.area && i.area !== "anywhere" ? AREAS[i.area] : null,
+      i.price ? Engine.dollars(i.price) : null,
+      i.occasion ? Engine.cap(i.occasion) : null,
+    ].filter(Boolean);
+    app.innerHTML = `
+      <div class="panel center">
+        <h1>💌 You've been summoned</h1>
+        <p class="muted" style="margin:10px 0 16px">Your partner wants to settle dinner the fair way: you'll each swipe the same ${s.deck.length} restaurants. Match on one, and the decision is made.</p>
+        ${moodBits.length ? `<div class="chips static centered">${moodBits.map((m) => `<span class="chip">${m}</span>`).join("")}</div>` : ""}
+        <button class="cta" id="start-swiping">Start swiping</button>
+      </div>`;
+    $("#start-swiping").addEventListener("click", renderSwipe);
+  }
+
+  function renderSwipe() {
+    stopReel();
+    const s = loadMatch();
+    if (!s) return renderDecide();
+    if (s.answers.length >= s.deck.length) return renderMatchCode();
+
+    app.innerHTML = `
+      <div class="swipe-screen">
+        <div class="swipe-head">
+          <button class="linklike" id="back-btn">← Exit</button>
+          <span class="muted" id="swipe-progress"></span>
+        </div>
+        <div class="stack" id="stack"></div>
+        <div class="swipe-actions">
+          <button class="swipe-btn nope" id="nope-btn">✕</button>
+          <button class="swipe-btn like" id="like-btn">♥</button>
+        </div>
+        <p class="hint center">Swipe right on anything you'd happily eat tonight — you can like as many as you want.</p>
+      </div>`;
+
+    $("#back-btn").addEventListener("click", renderDecide);
+    $("#nope-btn").addEventListener("click", () => answer(false));
+    $("#like-btn").addEventListener("click", () => answer(true));
+    drawStack();
+
+    function drawStack() {
+      const i = s.answers.length;
+      $("#swipe-progress").textContent = `Card ${i + 1} of ${s.deck.length}`;
+      const stack = $("#stack");
+      stack.innerHTML = s.deck.slice(i, i + 3).map((id, j) => {
+        const r = Engine.byId(id);
+        if (!r) return "";
+        const emoji = CUISINE_EMOJI[r.cuisine[0]] || "🍽️";
+        return `
+          <div class="swipe-card" data-depth="${j}" style="z-index:${10 - j}">
+            <div class="swipe-card-top" style="background:${REEL_GRADIENTS[(i + j) % REEL_GRADIENTS.length]}">
+              <span class="swipe-emoji">${emoji}</span>
+              <span class="stamp stamp-like">LIKE</span>
+              <span class="stamp stamp-nope">NOPE</span>
+            </div>
+            <div class="swipe-card-body">
+              <span class="badge badge-${r.category}">${categoryLabel(r.category)}</span>
+              <h2>${r.name}</h2>
+              <p class="muted small">${r.hood}, ${r.borough} · ${Engine.dollars(r.price)} · ${bookLabel(r.book)}</p>
+              <p class="swipe-blurb">${r.blurb}</p>
+              <p class="swipe-dish">⭐ ${r.dishes[0][0]} — <span class="muted">${r.dishes[0][1]}</span></p>
+            </div>
+          </div>`;
+      }).join("") || "";
+      attachDrag();
+    }
+
+    function attachDrag() {
+      const card = $(".swipe-card[data-depth='0']");
+      if (!card) return;
+      let startX = 0, dx = 0, dragging = false;
+      card.addEventListener("pointerdown", (e) => {
+        dragging = true; startX = e.clientX; card.setPointerCapture(e.pointerId);
+        card.style.transition = "none";
+      });
+      card.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        dx = e.clientX - startX;
+        card.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`;
+        const like = card.querySelector(".stamp-like"), nope = card.querySelector(".stamp-nope");
+        like.style.opacity = Math.max(0, Math.min(1, dx / 80));
+        nope.style.opacity = Math.max(0, Math.min(1, -dx / 80));
+      });
+      const release = () => {
+        if (!dragging) return;
+        dragging = false;
+        if (dx > 90) answer(true);
+        else if (dx < -90) answer(false);
+        else { card.style.transition = "transform 0.2s"; card.style.transform = ""; resetStamps(card); }
+        dx = 0;
+      };
+      card.addEventListener("pointerup", release);
+      card.addEventListener("pointercancel", release);
+    }
+
+    function resetStamps(card) {
+      card.querySelector(".stamp-like").style.opacity = 0;
+      card.querySelector(".stamp-nope").style.opacity = 0;
+    }
+
+    function answer(liked) {
+      const card = $(".swipe-card[data-depth='0']");
+      if (card) {
+        card.querySelector(liked ? ".stamp-like" : ".stamp-nope").style.opacity = 1;
+        card.classList.add(liked ? "fling-right" : "fling-left");
+      }
+      setTimeout(() => {
+        s.answers.push(liked);
+        saveMatch(s);
+        if (s.answers.length >= s.deck.length) renderMatchCode();
+        else drawStack();
+      }, 240);
+    }
+  }
+
+  function renderMatchCode() {
+    stopReel();
+    const s = loadMatch();
+    if (!s) return renderDecide();
+    const myCode = likesToCode(s.answers);
+    const liked = s.answers.filter(Boolean).length;
+    app.innerHTML = `
+      <div class="panel center">
+        <button class="linklike back" id="back-btn">← Home</button>
+        <h1>Your swipes are in</h1>
+        <p class="muted">You liked ${liked} of ${s.deck.length}. Now trade codes — text yours, type theirs, and the match appears.</p>
+        <div class="code-big">${myCode}</div>
+        <div class="share-row">
+          <button class="pill" id="copy-code">Copy my code</button>
+          ${navigator.share ? `<button class="pill" id="share-code">Text it</button>` : ""}
+        </div>
+        <h2 style="margin-top:26px">Partner's code</h2>
+        <div class="share-row">
+          <input id="partner-code" placeholder="T-XXXX" autocapitalize="characters" autocomplete="off">
+          <button class="pill" id="reveal-match">Reveal the match</button>
+        </div>
+        <p class="hint" id="code-err"></p>
+      </div>`;
+    $("#back-btn").addEventListener("click", renderDecide);
+    $("#copy-code").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(myCode); $("#copy-code").textContent = "Copied ✓"; } catch (e) {}
+    });
+    const sc = $("#share-code");
+    if (sc) sc.addEventListener("click", () => navigator.share({ text: "My Theo dinner code: " + myCode }).catch(() => {}));
+    $("#reveal-match").addEventListener("click", () => {
+      const theirMask = codeToMask($("#partner-code").value, s.deck.length);
+      if (theirMask === null) { $("#code-err").textContent = "That code doesn't look right — it should be T- plus 4 characters."; return; }
+      let myMask = 0;
+      s.answers.forEach((l, i) => { if (l) myMask |= (1 << i); });
+      const mutual = s.deck.filter((_, i) => (myMask & theirMask) & (1 << i));
+      renderMatchResult(s, mutual);
+    });
+  }
+
+  function renderMatchResult(s, mutual) {
+    if (!mutual.length) {
+      app.innerHTML = `
+        <div class="panel center">
+          <h1>😅 No match this round</h1>
+          <p class="muted" style="margin:12px 0 20px">Zero overlap — impressive, honestly. Deal a fresh deck (the old cards won't come back) and go again.</p>
+          <button class="cta" id="redeal">🔄 Deal a new deck</button>
+          <button class="linklike" id="home-btn" style="margin-top:12px">Give up and let Theo just decide</button>
+        </div>`;
+      $("#redeal").addEventListener("click", () => {
+        const oldExcludes = s.deck.slice();
+        const inputs = s.inputs || { cuisines: [], area: "anywhere", vibes: [], price: 0, occasion: null, adventure: 50 };
+        const ranked = Engine.deckFor(inputs, profile, DECK_SIZE + oldExcludes.length)
+          .filter((r) => !oldExcludes.includes(r.id)).slice(0, DECK_SIZE);
+        saveMatch({ deck: ranked.map((r) => r.id), inputs, role: "host", answers: [] });
+        renderMatchShare();
+      });
+      $("#home-btn").addEventListener("click", renderDecide);
+      return;
+    }
+
+    const winner = Engine.byId(mutual[0]);
+    const alsoMatched = mutual.slice(1).map(Engine.byId).filter(Boolean);
+    app.innerHTML = `
+      <div class="match-hit">
+        <div class="match-burst">💥</div>
+        <p class="kicker">It's a match</p>
+        <h1 class="pick-name">${winner.name}</h1>
+        <p class="muted">You both swiped right. The decision is made — no takebacks.</p>
+        ${alsoMatched.length ? `<p class="hint" style="margin-top:10px">You also matched on ${alsoMatched.map((r) => r.name).join(", ")} — saved for next time.</p>` : ""}
+        <button class="cta" id="see-plan" style="max-width:340px;margin:26px auto 0">🎉 See tonight's plan</button>
+      </div>`;
+
+    // Matched-but-not-chosen spots go to saved for future nights.
+    alsoMatched.forEach((r) => { if (!profile.saved.includes(r.id)) profile.saved.push(r.id); });
+    Engine.saveProfile(profile);
+    clearMatch();
+
+    $("#see-plan").addEventListener("click", () => {
+      currentInputs = s.inputs || { cuisines: [], area: "anywhere", vibes: [], price: 0, occasion: null, adventure: 50 };
+      const ex = Engine.explainPick(winner, currentInputs, profile);
+      currentResult = {
+        pick: winner,
+        why: ["You both swiped right — this is a certified mutual yes 💞", ...ex.why].slice(0, 4),
+        similarity: ex.similarity,
+        runners: [],
+      };
+      spinExcludes = [];
+      renderReveal();
+    });
+  }
+
   // ---------- helpers ----------
 
   function tasteBadge() {
@@ -405,5 +712,20 @@
       impossible: "notoriously tough table" }[b] || b;
   }
 
-  renderDecide();
+  // ---------- boot ----------
+  // A #m= hash means a partner shared a Match Mode deck — join it.
+  const joinHash = location.hash.match(/^#m=(.+)$/);
+  if (joinHash) {
+    const payload = b64urlDecode(joinHash[1]);
+    history.replaceState(null, "", location.pathname);
+    const deck = payload && Array.isArray(payload.d) ? payload.d.filter((id) => Engine.byId(id)) : [];
+    if (deck.length >= 3) {
+      saveMatch({ deck, inputs: payload.i || null, role: "guest", answers: [] });
+      renderMatchJoin();
+    } else {
+      renderDecide();
+    }
+  } else {
+    renderDecide();
+  }
 })();

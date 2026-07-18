@@ -28,6 +28,15 @@ restaurant for tonight — and gets smarter about your taste every time you eat.
 - **Receipts.** Every recommendation explains itself, including what it shares
   with places you already loved ("Like I Sodi, which you loved, it's got
   serious handmade pasta and that candlelit-townhouse romance").
+- **💞 Match Mode.** Can't agree? Don't. Set the mood, tap *"Or swipe on it
+  together"*, and text your partner the generated link. You each swipe the
+  same 12-card deck on your own phones — dating-app style, LIKE/NOPE stamps
+  and all. When you're done, each phone shows a short code (e.g. `T-2FAK`);
+  trade codes, and the first restaurant you *both* swiped right on is revealed
+  as the decision — no takebacks. Extra mutual likes are auto-saved for future
+  nights, and a zero-overlap round deals a fresh deck. Works with no backend:
+  the deck travels inside the share link, and each side's swipes compress into
+  the code — so it deploys anywhere static files do.
 
 ## Running it
 
@@ -56,8 +65,14 @@ Netlify, or Vercel.
   Dislike feedback is dimensional: it only penalizes the tokens for the
   dimensions you flagged. Standout restaurants absorb only 40% of a learned
   aversion. Repeat recommendations decay so Theo doesn't nag.
-- `js/app.js` — the UI. Vanilla JS, four screens: decide → thinking →
-  reveal (with the dish reel) → feedback, plus the taste-profile page.
+- `js/app.js` — the UI. Vanilla JS: decide → thinking → reveal (with the
+  dish reel) → feedback, the taste-profile page, and the Match Mode flow
+  (share link → swipe deck → code exchange → match reveal). Match sessions
+  are encoded as base64url JSON in the URL hash; swipe results are a bitmask
+  rendered as a 4-character checksummed code.
+
+Every reveal screen links out to recent Instagram reels, TikTok visits,
+Google Maps, Resy search, and a Beli lookup for the pick.
 
 ## Beli
 

@@ -177,6 +177,72 @@ body {
 .verdict:hover, .verdict.selected { border-color: var(--accent); background: #2a2234; }
 .hidden { display: none; }
 
+.cta.secondary {
+  background: none; border: 1px solid var(--accent); color: var(--accent-2);
+  margin-top: 10px; font-weight: 700;
+}
+.cta.secondary:hover { background: #ff5d3b14; }
+.resume { display: block; margin: 12px auto 0; }
+
+/* ---------- match mode ---------- */
+
+.center { text-align: center; }
+.centered { justify-content: center; }
+.share-row { display: flex; gap: 8px; margin: 14px 0 6px; align-items: stretch; }
+.share-row input {
+  flex: 1; min-width: 0; background: var(--panel-2); border: 1px solid #332b44;
+  border-radius: 10px; color: var(--ink); padding: 10px 12px; font-size: 13px;
+  font-family: inherit;
+}
+.code-big {
+  font-size: 44px; font-weight: 800; letter-spacing: 6px; margin: 18px 0 8px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+
+.swipe-screen { padding-top: 10px; }
+.swipe-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.stack { position: relative; height: 470px; }
+.swipe-card {
+  position: absolute; inset: 0; margin: 0 auto; max-width: 420px;
+  background: var(--panel); border: 1px solid #2a2437; border-radius: 20px;
+  overflow: hidden; touch-action: pan-y; display: flex; flex-direction: column;
+  box-shadow: 0 12px 34px #00000066;
+}
+.swipe-card[data-depth="1"] { transform: scale(0.95) translateY(14px); filter: brightness(0.75); }
+.swipe-card[data-depth="2"] { transform: scale(0.9) translateY(28px); filter: brightness(0.55); }
+.swipe-card-top {
+  height: 170px; display: flex; align-items: center; justify-content: center; position: relative;
+}
+.swipe-emoji { font-size: 72px; filter: drop-shadow(0 4px 14px #00000088); }
+.swipe-card-body { padding: 16px 18px; flex: 1; }
+.swipe-card-body h2 { font-size: 26px; margin: 8px 0 2px; }
+.swipe-blurb { font-size: 14px; line-height: 1.45; margin: 10px 0; }
+.swipe-dish { font-size: 13px; line-height: 1.4; }
+.stamp {
+  position: absolute; top: 18px; font-size: 26px; font-weight: 800; letter-spacing: 3px;
+  padding: 4px 14px; border: 3px solid; border-radius: 10px; opacity: 0;
+  transform: rotate(-12deg); pointer-events: none;
+}
+.stamp-like { left: 16px; color: var(--love); border-color: var(--love); }
+.stamp-nope { right: 16px; color: var(--hate); border-color: var(--hate); transform: rotate(12deg); }
+.fling-right { transition: transform 0.24s ease-in; transform: translateX(130%) rotate(20deg) !important; }
+.fling-left { transition: transform 0.24s ease-in; transform: translateX(-130%) rotate(-20deg) !important; }
+
+.swipe-actions { display: flex; justify-content: center; gap: 26px; margin: 18px 0 8px; }
+.swipe-btn {
+  width: 66px; height: 66px; border-radius: 50%; font-size: 28px; cursor: pointer;
+  background: var(--panel-2); font-family: inherit; transition: transform 0.1s;
+}
+.swipe-btn:hover { transform: scale(1.08); }
+.swipe-btn.nope { border: 2px solid var(--hate); color: var(--hate); }
+.swipe-btn.like { border: 2px solid var(--love); color: var(--love); }
+.hint.center { text-align: center; }
+
+.match-hit { text-align: center; padding: 70px 0; }
+.match-burst { font-size: 74px; animation: pop 0.6s ease; }
+@keyframes pop { 0% { transform: scale(0.2); } 70% { transform: scale(1.25); } 100% { transform: scale(1); } }
+
 @media (max-width: 480px) {
   .brand { font-size: 44px; letter-spacing: 10px; margin-left: 10px; }
   .pick-name { font-size: 34px; }
