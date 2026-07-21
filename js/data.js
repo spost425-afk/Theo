@@ -9,19 +9,6 @@
  * standout: true = so good it can override a learned aversion
  */
 
-const AREAS = {
-  "west-village": "West Village / Greenwich",
-  "soho-nolita": "SoHo / Nolita / Little Italy",
-  "east-village": "East Village",
-  "les-chinatown": "LES / Chinatown / Two Bridges",
-  "flatiron-chelsea": "Flatiron / Chelsea / Gramercy",
-  "midtown": "Midtown",
-  "uptown": "Uptown (UES / UWS / Harlem)",
-  "bk-north": "Williamsburg / Greenpoint / Bushwick",
-  "bk-brownstone": "Brownstone Brooklyn / South BK",
-  "queens": "Queens",
-};
-
 const CUISINES = [
   "italian", "french", "american", "steakhouse", "japanese", "korean",
   "chinese", "thai", "mexican", "indian", "mediterranean", "middle-eastern",
@@ -1282,3 +1269,193 @@ const TASTE_BRIDGES = {
   "counter-legend": ["taqueria-ramirez", "los-tacos", "lindustrie", "shu-jiao", "katzs", "joes-pizza", "xian-famous"],
   "natural-wine-energy": ["penny-sister-wildair", "cervos", "claud", "ops", "gigis", "frenchette", "cafe-mars"],
 };
+
+/* ------------------------------------------------------------------ *
+ * Neighborhoods — real, distinct NYC neighborhoods grouped by zone.
+ * Upper East Side, Upper West Side, and Harlem are deliberately separate.
+ * ------------------------------------------------------------------ */
+
+const ZONES = [
+  { id: "downtown", name: "Downtown Manhattan" },
+  { id: "midtown", name: "Midtown Manhattan" },
+  { id: "uptown", name: "Uptown Manhattan" },
+  { id: "brooklyn", name: "Brooklyn" },
+  { id: "queens", name: "Queens" },
+];
+
+const NEIGHBORHOODS = {
+  "west-village":      { name: "West Village", zone: "downtown" },
+  "greenwich-village": { name: "Greenwich Village", zone: "downtown" },
+  "east-village":      { name: "East Village", zone: "downtown" },
+  "noho":             { name: "NoHo", zone: "downtown" },
+  "soho":             { name: "SoHo", zone: "downtown" },
+  "nolita":           { name: "Nolita", zone: "downtown" },
+  "lower-east-side":  { name: "Lower East Side", zone: "downtown" },
+  "chinatown":        { name: "Chinatown", zone: "downtown" },
+  "two-bridges":      { name: "Two Bridges", zone: "downtown" },
+  "tribeca":          { name: "Tribeca", zone: "downtown" },
+  "flatiron":         { name: "Flatiron", zone: "midtown" },
+  "nomad":            { name: "NoMad", zone: "midtown" },
+  "chelsea":          { name: "Chelsea", zone: "midtown" },
+  "gramercy":         { name: "Gramercy", zone: "midtown" },
+  "midtown":          { name: "Midtown", zone: "midtown" },
+  "midtown-east":     { name: "Midtown East", zone: "midtown" },
+  "hells-kitchen":    { name: "Hell's Kitchen", zone: "midtown" },
+  "upper-east-side":  { name: "Upper East Side", zone: "uptown" },
+  "upper-west-side":  { name: "Upper West Side", zone: "uptown" },
+  "harlem":           { name: "Harlem", zone: "uptown" },
+  "williamsburg":     { name: "Williamsburg", zone: "brooklyn" },
+  "greenpoint":       { name: "Greenpoint", zone: "brooklyn" },
+  "bushwick":         { name: "Bushwick", zone: "brooklyn" },
+  "fort-greene":      { name: "Fort Greene", zone: "brooklyn" },
+  "park-slope":       { name: "Park Slope", zone: "brooklyn" },
+  "carroll-gardens":  { name: "Carroll Gardens", zone: "brooklyn" },
+  "gowanus":          { name: "Gowanus", zone: "brooklyn" },
+  "prospect-heights": { name: "Prospect Heights", zone: "brooklyn" },
+  "downtown-brooklyn":{ name: "Downtown Brooklyn", zone: "brooklyn" },
+  "brooklyn-heights": { name: "Brooklyn Heights", zone: "brooklyn" },
+  "long-island-city": { name: "Long Island City", zone: "queens" },
+  "jackson-heights":  { name: "Jackson Heights", zone: "queens" },
+  "elmhurst":         { name: "Elmhurst", zone: "queens" },
+  "multiple":         { name: "Multiple locations", zone: "downtown" },
+};
+
+// Map each restaurant's free-text hood onto a canonical neighborhood id.
+const HOOD_TO_NEIGHBORHOOD = {
+  "West Village": "west-village",
+  "Greenwich Village": "greenwich-village",
+  "East Village": "east-village",
+  "NoHo": "noho",
+  "SoHo": "soho",
+  "Nolita": "nolita",
+  "Lower East Side": "lower-east-side",
+  "Chinatown": "chinatown",
+  "Two Bridges": "two-bridges",
+  "Tribeca": "tribeca",
+  "Flatiron": "flatiron",
+  "NoMad": "nomad",
+  "Chelsea": "chelsea",
+  "Chelsea Market": "chelsea",
+  "Gramercy": "gramercy",
+  "Midtown": "midtown",
+  "Midtown East": "midtown-east",
+  "Rockefeller Center": "midtown",
+  "Columbus Circle": "midtown",
+  "Hudson Yards Area": "chelsea",
+  "Hell's Kitchen": "hells-kitchen",
+  "Upper East Side": "upper-east-side",
+  "Upper West Side": "upper-west-side",
+  "Lincoln Center": "upper-west-side",
+  "Harlem": "harlem",
+  "Williamsburg": "williamsburg",
+  "Greenpoint": "greenpoint",
+  "Bushwick": "bushwick",
+  "Fort Greene": "fort-greene",
+  "Park Slope": "park-slope",
+  "Carroll Gardens": "carroll-gardens",
+  "Gowanus": "gowanus",
+  "Prospect Heights": "prospect-heights",
+  "Downtown Brooklyn": "downtown-brooklyn",
+  "Brooklyn Heights": "brooklyn-heights",
+  "Long Island City": "long-island-city",
+  "Jackson Heights": "jackson-heights",
+  "Elmhurst": "elmhurst",
+  "Multiple Locations": "multiple",
+};
+
+// Normalize every restaurant onto its precise neighborhood.
+RESTAURANTS.forEach((r) => {
+  r.area = HOOD_TO_NEIGHBORHOOD[r.hood] || r.area;
+});
+
+function neighborhoodName(id) {
+  return (NEIGHBORHOODS[id] && NEIGHBORHOODS[id].name) || id;
+}
+
+// Neighborhoods that actually have at least one restaurant, grouped by zone —
+// so the picker only ever offers places we can actually recommend.
+function neighborhoodsByZone() {
+  const counts = {};
+  RESTAURANTS.forEach((r) => { if (r.area !== "multiple") counts[r.area] = (counts[r.area] || 0) + 1; });
+  return ZONES.map((z) => ({
+    zone: z,
+    hoods: Object.keys(NEIGHBORHOODS)
+      .filter((id) => NEIGHBORHOODS[id].zone === z.id && counts[id])
+      .map((id) => ({ id, name: NEIGHBORHOODS[id].name, count: counts[id] })),
+  })).filter((g) => g.hoods.length);
+}
+
+/* ------------------------------------------------------------------ *
+ * Dietary accommodation. Filterable diets (veg/vegan/gf/pescatarian)
+ * are inferred from cuisine with per-restaurant overrides; halal/kosher
+ * are advisory (we flag "confirm when booking" rather than guess).
+ * ------------------------------------------------------------------ */
+
+const DIET_LABELS = {
+  vegetarian: "Vegetarian",
+  vegan: "Vegan",
+  "gluten-free": "Gluten-free",
+  pescatarian: "Pescatarian",
+  halal: "Halal",
+  kosher: "Kosher",
+};
+
+// Diets that can be reliably filtered vs. those we only flag.
+const FILTERABLE_DIETS = { vegetarian: "veg", vegan: "vegan", "gluten-free": "gf", pescatarian: "pesc" };
+const ADVISORY_DIETS = ["halal", "kosher"];
+
+// What each cuisine can comfortably accommodate.
+const DIET_RULES = {
+  italian:          ["veg", "pesc"],
+  pizza:            ["veg", "pesc"],
+  french:           ["veg", "pesc"],
+  american:         ["veg", "gf", "pesc"],
+  steakhouse:       ["gf"],
+  japanese:         ["veg", "gf", "pesc"],
+  korean:           ["veg", "gf", "pesc"],
+  chinese:          ["veg", "vegan", "pesc"],
+  thai:             ["veg", "vegan", "gf", "pesc"],
+  mexican:          ["veg", "vegan", "gf", "pesc"],
+  indian:           ["veg", "vegan", "gf", "pesc"],
+  mediterranean:    ["veg", "vegan", "gf", "pesc"],
+  "middle-eastern": ["veg", "vegan", "gf", "pesc"],
+  caribbean:        ["veg", "gf", "pesc"],
+  peruvian:         ["veg", "gf", "pesc"],
+  seafood:          ["gf", "pesc"],
+  "deli-jewish":    ["veg", "pesc"],
+  spanish:          ["veg", "gf", "pesc"],
+  british:          ["veg", "pesc"],
+};
+
+// Restaurant-specific corrections where the cuisine rule is wrong.
+const DIET_OVERRIDES = {
+  "superiority-burger": ["veg", "vegan", "pesc"], // fully vegetarian diner
+  "el-quinto-pino": ["veg", "pesc"],              // uni panino spot, limited gf
+};
+
+const HALAL_KNOWN = ["mamouns"]; // conservatively confirmed halal-friendly
+
+function dietTags(r) {
+  if (DIET_OVERRIDES[r.id]) return new Set(DIET_OVERRIDES[r.id]);
+  const set = new Set();
+  r.cuisine.forEach((c) => (DIET_RULES[c] || []).forEach((d) => set.add(d)));
+  return set;
+}
+
+// Does this restaurant satisfy every filterable diet the user selected?
+function servesDiets(r, diets) {
+  if (!diets || !diets.length) return true;
+  const tags = dietTags(r);
+  return diets.every((d) => {
+    const code = FILTERABLE_DIETS[d];
+    if (!code) return true;              // advisory diets never filter out
+    if (code === "veg" && HALAL_KNOWN.includes(r.id)) return true;
+    return tags.has(code);
+  });
+}
+
+// Advisory diets the user picked that we can't verify — surfaced as a caution.
+function advisoryFlags(r, diets) {
+  if (!diets) return [];
+  return diets.filter((d) => ADVISORY_DIETS.includes(d) && !(d === "halal" && HALAL_KNOWN.includes(r.id)));
+}

@@ -24,6 +24,8 @@ const Engine = (() => {
       excluded: [],         // ids never to recommend again (disliked)
       seen: {},             // id -> times recommended
       beliLinked: false,
+      diets: [],            // dietary restriction ids (persist across sessions)
+      homeArea: null,       // optional default neighborhood
     };
   }
 
@@ -140,11 +142,11 @@ const Engine = (() => {
       }
     }
 
-    // Area
-    if (inputs.area !== "anywhere") {
-      if (r.area === inputs.area) {
+    // Neighborhood (multi-select). "multiple"-location spots always qualify.
+    if (inputs.areas && inputs.areas.length) {
+      if (r.area === "multiple" || inputs.areas.includes(r.area)) {
         s += 12;
-        why.push("Right in " + AREAS[r.area]);
+        why.push("Right in " + neighborhoodName(r.area === "multiple" ? inputs.areas[0] : r.area));
       }
     }
 
@@ -254,19 +256,23 @@ const Engine = (() => {
     const exclude = new Set([...(excludeIds || []), ...profile.excluded]);
     const visited = new Set(includeVisited ? [] : profile.history.map((h) => h.id));
 
-    let pool = RESTAURANTS.filter((r) => !exclude.has(r.id) && !visited.has(r.id));
+    // Dietary restrictions are a hard constraint — filtered up front and never
+    // relaxed away (better to show fewer options than the wrong one).
+    let pool = RESTAURANTS.filter((r) =>
+      !exclude.has(r.id) && !visited.has(r.id) && servesDiets(r, inputs.diets));
 
-    // Hard filters first; relax progressively if they empty the pool.
+    // Hard filters next; relax these progressively if they empty the pool.
     const filters = [
       (r) => !inputs.cuisines.length || r.cuisine.some((c) => inputs.cuisines.includes(c)),
-      (r) => inputs.area === "anywhere" || r.area === inputs.area,
+      (r) => !inputs.areas || !inputs.areas.length || r.area === "multiple" || inputs.areas.includes(r.area),
       (r) => !inputs.price || Math.abs(r.price - inputs.price) <= 1,
     ];
     let candidates = pool.filter((r) => filters.every((f) => f(r)));
     if (candidates.length < 1) candidates = pool.filter((r) => filters[0](r) && filters[2](r));
     if (candidates.length < 1) candidates = pool.filter((r) => filters[0](r));
     if (candidates.length < 1) candidates = pool;
-    if (candidates.length < 1) candidates = RESTAURANTS.filter((r) => !exclude.has(r.id)); // allow repeats over nothing
+    // Last resort: allow repeats, but still honor dietary safety.
+    if (candidates.length < 1) candidates = RESTAURANTS.filter((r) => !exclude.has(r.id) && servesDiets(r, inputs.diets));
 
     return candidates
       .map((r) => {
@@ -301,11 +307,17 @@ const Engine = (() => {
   // via the host's inputs but ships as explicit ids, so both phones see the
   // identical deck regardless of their own profiles.
   function deckFor(inputs, profile, n) {
-    const ranked = rankCandidates(inputs, profile, [], true);
+    let ranked = rankCandidates(inputs, profile, [], true).map((x) => x.r);
+    // Tight filters (e.g. one cuisine + one neighborhood + a diet) can yield a
+    // thin list — backfill from the diet-safe pool so the deck is always full.
+    if (ranked.length < n) {
+      const broad = rankCandidates(Object.assign({}, inputs, { cuisines: [], areas: [] }), profile, [], true).map((x) => x.r);
+      broad.forEach((r) => { if (ranked.length < n && !ranked.includes(r)) ranked.push(r); });
+    }
     // Take the top tier but interleave a couple of wildcards from further
-    // down so the deck doesn't feel like 12 flavors of the same answer.
-    const top = ranked.slice(0, n - 2).map((x) => x.r);
-    const wild = ranked.slice(n - 2, n + 8).map((x) => x.r);
+    // down so the deck doesn't feel like N flavors of the same answer.
+    const top = ranked.slice(0, n - 2);
+    const wild = ranked.slice(n - 2, n + 8);
     while (top.length < n && wild.length) {
       top.splice(3 + Math.floor(Math.random() * Math.max(1, top.length - 3)), 0,
         wild.splice(Math.floor(Math.random() * wild.length), 1)[0]);
@@ -320,6 +332,14 @@ const Engine = (() => {
     return { why: why.slice(0, 4), similarity: similarityToLoved(r, profile) };
   }
 
+  // Advisory dietary caution for the reveal (halal/kosher we can't verify).
+  function dietCaution(r, inputs) {
+    const flags = advisoryFlags(r, inputs.diets);
+    if (!flags.length) return null;
+    const names = flags.map((d) => DIET_LABELS[d].toLowerCase());
+    return "Heads up: confirm " + names.join(" and ") + " options when you book — we couldn't verify them here.";
+  }
+
   // ---------- labels ----------
 
   function cap(s) { return s.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" "); }
@@ -332,7 +352,7 @@ const Engine = (() => {
       case "vibe": return val === "sceney" ? "a see-and-be-seen scene" : "a " + val.replace(/-/g, " ") + " room";
       case "price": return dollars(+val) + " spots";
       case "noise": return val + " rooms";
-      case "area": return AREAS[val] || cap(val);
+      case "area": return "the " + neighborhoodName(val) + " area";
       case "category": return cap(val) + " spots";
       case "bridge": return bridgeLabel(val);
       default: return cap(val);
@@ -358,7 +378,7 @@ const Engine = (() => {
 
   return {
     loadProfile, saveProfile, resetProfile, recordFeedback, recommend, byId,
-    deckFor, explainPick,
+    deckFor, explainPick, dietCaution,
     tokensFor, tokenLabel, cap, dollars,
     DIMENSION_LABELS,
   };

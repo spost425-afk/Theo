@@ -14,9 +14,19 @@ restaurant for tonight — and gets smarter about your taste every time you eat.
   Gymkhana, Gigi's, Pangat, Kabawa, Dishoom NYC), hidden gems (Dean's, Kochi,
   Clover Hill, Zaab Zaab), and casual legends (Taqueria Ramirez, L'industrie,
   Los Tacos No. 1).
+- **Real neighborhoods, not blobs.** Search and pick specific neighborhoods —
+  Upper East Side, Upper West Side, and Harlem are three different places, and
+  so are Williamsburg, Greenpoint, and Bushwick. 33 neighborhoods grouped by
+  zone, filtered so you only ever see areas that actually have restaurants.
+- **A personal profile with dietary restrictions.** Set vegetarian, vegan,
+  gluten-free, or pescatarian and Theo will *never* recommend a place that
+  can't accommodate it (a vegan will never be sent to Peter Luger). Halal and
+  kosher are flagged with a "confirm when you book" note rather than guessed.
+  Set a home neighborhood to default your search.
 - **A hype reel.** Every pick opens with a stories-style reel of its top
-  dishes, plus one-tap links to recent Instagram reels and TikTok visits so
-  you can get excited before you commit. Map and Beli lookup links included.
+  dishes, plus one-tap links that actually work: recent Instagram reels (via
+  the restaurant's hashtag, which opens the app on your phone), TikTok visits,
+  Google Maps, Resy booking, and a Beli lookup.
 - **It learns you — dimensionally.** Rate a place after you go. Love it, and
   Theo hunts for more places with that DNA. Hate it, and Theo asks *what*
   missed — the food, the vibe, the value, the noise, the scene, the location —
@@ -51,20 +61,31 @@ python3 -m http.server 8000
 Or just open `index.html` in a browser. Deploys as-is to GitHub Pages,
 Netlify, or Vercel.
 
+## Design
+
+Theo dresses like a candlelit supper club: **Fraunces** (a soft editorial
+serif) for display, **Libre Franklin** (a Franklin Gothic descendant — quietly
+New York) for everything else, an espresso-and-oxblood palette with brass
+detailing, and a linen light mode. It follows the viewer's light/dark theme.
+No emoji clutter — action buttons use clean line icons.
+
 ## How the brain works
 
 - `js/data.js` — the knowledge base. Every restaurant is tagged across
-  cuisine, area, price, vibe, noise, occasions, category (classic / trendy /
-  new / hidden-gem / casual / splurge), booking difficulty, and signature
-  dishes. `TASTE_BRIDGES` encodes curated "connective tissue" between
-  restaurants (handmade-pasta, old-new-york, scene-and-be-seen…) that powers
-  the "similar to a place you loved" explanations.
+  cuisine, precise neighborhood, price, vibe, noise, occasions, category
+  (classic / trendy / new / hidden-gem / casual / splurge), booking
+  difficulty, and signature dishes. `NEIGHBORHOODS`/`ZONES` define the real
+  geography; dietary accommodation is inferred from cuisine with
+  per-restaurant overrides. `TASTE_BRIDGES` encodes curated "connective
+  tissue" between restaurants (handmade-pasta, old-new-york, scene-and-be-seen…)
+  that powers the "similar to a place you loved" explanations.
 - `js/engine.js` — the decision engine. Scores every candidate against
   tonight's inputs plus a learned per-token weight profile
   (`vibe:sceney`, `cuisine:thai`, `noise:loud`, …) stored in `localStorage`.
-  Dislike feedback is dimensional: it only penalizes the tokens for the
-  dimensions you flagged. Standout restaurants absorb only 40% of a learned
-  aversion. Repeat recommendations decay so Theo doesn't nag.
+  Dietary restrictions are a hard, non-relaxable filter applied before
+  everything else. Dislike feedback is dimensional: it only penalizes the
+  tokens for the dimensions you flagged. Standout restaurants absorb only 40%
+  of a learned aversion. Repeat recommendations decay so Theo doesn't nag.
 - `js/app.js` — the UI. Vanilla JS: decide → thinking → reveal (with the
   dish reel) → feedback, the taste-profile page, and the Match Mode flow
   (share link → swipe deck → code exchange → match reveal). Match sessions
